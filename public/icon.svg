@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0F5C4D"/>
+  <rect x="64" y="64" width="384" height="384" rx="80" fill="#136F5D" fill-opacity="0.45"/>
+  <!-- Bridge arch connecting two medical pillars -->
+  <path d="M128 320V212C128 194.327 142.327 180 160 180H188C205.673 180 220 194.327 220 212V320" stroke="#F7F8F9" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M292 320V212C292 194.327 306.327 180 324 180H352C369.673 180 384 194.327 384 212V320" stroke="#F7F8F9" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M214 236C230 212 282 212 298 236" stroke="#A7E3D5" stroke-width="24" stroke-linecap="round"/>
+  <!-- Medical cross centered above arch -->
+  <rect x="242" y="128" width="28" height="72" rx="10" fill="#F7F8F9"/>
+  <rect x="220" y="150" width="72" height="28" rx="10" fill="#F7F8F9"/>
+  <!-- Clean base line -->
+  <path d="M112 356H400" stroke="#A7E3D5" stroke-width="20" stroke-linecap="round"/>
+</svg>

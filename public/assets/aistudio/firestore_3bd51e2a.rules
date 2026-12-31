@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Primitive Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidHandoffOptions(data) {
+      return !('handoffOptions' in data) || (
+        data.handoffOptions is list &&
+        data.handoffOptions.size() >= 1 &&
+        data.handoffOptions.size() <= 3 &&
+        data.handoffOptions.hasOnly(['Hospital Pickup', 'Donor Drop-off', 'Community Pharmacy Hub'])
+      );
+    }
+
+    function isValidAnomalyFlags(data) {
+      return !('anomalyFlags' in data) || (
+        data.anomalyFlags is list &&
+        data.anomalyFlags.size() <= 10 &&
+        (data.anomalyFlags.size() == 0 || (data.anomalyFlags[0] is string && data.anomalyFlags[0].size() <= 240))
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'name', 'genericName', 'strength', 'form', 'category', 'originalIllness',
+          'quantityPurchased', 'quantityAvailable', 'unitLabel', 'expiryDate',
+          'expiryTimestamp', 'lotNumber', 'manufacturer', 'storage', 'city',
+          'pickupWindow', 'donorName', 'donorType', 'donorUid',
+          'preferredRecipient', 'prescriptionRequired', 'sealedConfirmed',
+          'storageConfirmed', 'labelLegibleConfirmed', 'notes', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'genericName', 'salts', 'strength', 'form', 'category',
+          'originalIllness', 'quantityPurchased', 'quantityAvailable',
+          'unitLabel', 'expiryDate', 'expiryTimestamp', 'lotNumber',
+          'manufacturer', 'storage', 'city', 'pickupWindow', 'pickupAddress',
+          'handoffOptions', 'donorName', 'donorType', 'donorUid',
+          'preferredRecipient', 'prescriptionRequired', 'sealedConfirmed',
+          'storageConfirmed', 'labelLegibleConfirmed', 'notes', 'imageUrl',
+          'ocrScanned', 'ocrExtractedExpiry', 'anomalyLevel', 'anomalyFlags',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.genericName is string && data.genericName.size() >= 2 && data.genericName.size() <= 160
+        && isValidOptionalString(data, 'salts', 260)
+        && data.strength is string && data.strength.size() >= 1 && data.strength.size() <= 60
+        && data.form in ['Tablets', 'Capsules', 'Liquid Bottle', 'Inhaler', 'Injection Vial', 'Saline Bag', 'Test Strips Box']
+        && data.category in ['Antibiotics', 'Chronic Care', 'Pain & Fever', 'Respiratory', 'Diabetes', 'IV & Hydration', 'Vitamins & Recovery']
+        && data.originalIllness is string && data.originalIllness.size() >= 2 && data.originalIllness.size() <= 200
+        && data.quantityPurchased is int && data.quantityPurchased >= 1 && data.quantityPurchased <= 1000000
+        && data.quantityAvailable is int && data.quantityAvailable >= 0 && data.quantityAvailable <= data.quantityPurchased
+        && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 30
+        && data.expiryDate is string && data.expiryDate.size() == 10 && data.expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.expiryTimestamp is timestamp
+        && data.lotNumber is string && data.lotNumber.size() >= 2 && data.lotNumber.size() <= 60
+        && data.manufacturer is string && data.manufacturer.size() <= 120
+        && data.storage in ['Room Temperature (15–25°C)', 'Cool & Dry (<25°C)', 'Refrigerated (2–8°C)']
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 100
+        && data.pickupWindow is string && data.pickupWindow.size() <= 120
+        && isValidOptionalString(data, 'pickupAddress', 200)
+        && isValidHandoffOptions(data)
+        && data.donorName is string && data.donorName.size() >= 2 && data.donorName.size() <= 100
+        && data.donorType in ['Individual', 'Family Household', 'Community Clinic', 'Pharmacy Surplus']
+        && isValidId(data.donorUid)
+        && data.preferredRecipient in ['Anyone in Need', 'Hospitals & Clinics Only', 'NGOs & Relief Programs']
+        && data.prescriptionRequired is bool
+        && data.sealedConfirmed is bool
+        && data.storageConfirmed is bool
+        && data.labelLegibleConfirmed is bool
+        && data.notes is string && data.notes.size() <= 1000
+        && isValidOptionalString(data, 'imageUrl', 400)
+        && (!('ocrScanned' in data) || data.ocrScanned is bool)
+        && isValidOptionalString(data, 'ocrExtractedExpiry', 20)
+        && (!('anomalyLevel' in data) || data.anomalyLevel in ['clean', 'watch', 'flagged'])
+        && isValidAnomalyFlags(data)
+        && data.status in ['Available', 'Paused', 'Fully Allocated']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDonationRequest(data) {
+      return data.keys().hasAll([
+          'listingId', 'donorUid', 'requesterUid', 'listingName',
+          'listingStrength', 'unitLabel', 'quantityRequested', 'recipientName',
+          'recipientType', 'organizationId', 'contactInfo', 'urgency',
+          'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'donorUid', 'requesterUid', 'listingName',
+          'listingStrength', 'unitLabel', 'quantityRequested', 'recipientName',
+          'recipientType', 'organizationId', 'contactInfo', 'urgency',
+          'reason', 'handoffMethod', 'preferredPickupDate',
+          'preferredPickupSlot', 'pickupLocationNote', 'pickupCode',
+          'rxVerificationStatus', 'rxSummary', 'anomalyLevel', 'anomalyFlags',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.listingId)
+        && isValidId(data.donorUid)
+        && isValidId(data.requesterUid)
+        && data.listingName is string && data.listingName.size() >= 2 && data.listingName.size() <= 140
+        && data.listingStrength is string && data.listingStrength.size() >= 1 && data.listingStrength.size() <= 60
+        && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 30
+        && data.quantityRequested is int && data.quantityRequested >= 1 && data.quantityRequested <= 1000000
+        && data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 120
+        && data.recipientType in ['Hospital', 'Community Clinic', 'Health NGO', 'Individual in Need']
+        && data.organizationId is string && data.organizationId.size() <= 80
+        && data.contactInfo is string && data.contactInfo.size() >= 4 && data.contactInfo.size() <= 160
+        && data.urgency in ['Routine', 'Urgent', 'Critical']
+        && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 1000
+        && (!('handoffMethod' in data) || data.handoffMethod in ['Hospital Pickup', 'Donor Drop-off', 'Community Pharmacy Hub'])
+        && (!('preferredPickupDate' in data) || (data.preferredPickupDate is string && data.preferredPickupDate.size() == 10 && data.preferredPickupDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && isValidOptionalString(data, 'preferredPickupSlot', 60)
+        && isValidOptionalString(data, 'pickupLocationNote', 200)
+        && (!('pickupCode' in data) || (data.pickupCode is string && data.pickupCode.size() <= 10 && data.pickupCode.matches('^MB-[A-Z0-9]{4}$')))
+        && (!('rxVerificationStatus' in data) || data.rxVerificationStatus in ['Verified', 'Needs Review', 'Flagged', 'Not Required', 'Not Provided'])
+        && isValidOptionalString(data, 'rxSummary', 500)
+        && (!('anomalyLevel' in data) || data.anomalyLevel in ['clean', 'watch', 'flagged'])
+        && isValidAnomalyFlags(data)
+        && data.status in ['Pending Review', 'Approved', 'Handed Off', 'Declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Listings Collection (Zero PII Public Catalog) ----
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status == 'Available' ||
+        existing().status == 'Fully Allocated' ||
+        (isSignedIn() && existing().donorUid == request.auth.uid)
+      );
+
+      allow list: if (
+        existing().status == 'Available' ||
+        existing().status == 'Fully Allocated' ||
+        (isSignedIn() && existing().donorUid == request.auth.uid)
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().donorUid == request.auth.uid
+        && incoming().quantityAvailable >= 1
+        && incoming().status == 'Available'
+        && incoming().sealedConfirmed == true
+        && incoming().storageConfirmed == true
+        && incoming().labelLegibleConfirmed == true
+        && incoming().expiryTimestamp >= request.time + duration.value(180, 'd')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && existing().donorUid == request.auth.uid
+        && incoming().donorUid == existing().donorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status != 'Fully Allocated'
+        && (
+          // Action 1: Pause / resume availability
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status in ['Available', 'Paused']
+          ) ||
+          // Action 2: Decrement stock during atomic request approval
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantityAvailable', 'status', 'updatedAt'])
+            && incoming().quantityAvailable >= 0
+            && incoming().quantityAvailable < existing().quantityAvailable
+            && (
+              (incoming().quantityAvailable == 0 && incoming().status == 'Fully Allocated') ||
+              (incoming().quantityAvailable > 0 && incoming().status == existing().status)
+            )
+          ) ||
+          // Action 3: Donor edits non-identity listing details
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'pickupWindow', 'pickupAddress', 'handoffOptions', 'notes', 'city', 'storage', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(listingId)
+        && existing().donorUid == request.auth.uid;
+    }
+
+    // ---- Donation Requests Collection (Strict PII Isolation) ----
+    match /donationRequests/{requestId} {
+      allow get: if isVerifiedUser()
+        && isValidId(requestId)
+        && (existing().donorUid == request.auth.uid || existing().requesterUid == request.auth.uid);
+
+      allow list: if isVerifiedUser()
+        && (existing().donorUid == request.auth.uid || existing().requesterUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidDonationRequest(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'Pending Review'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingId))
+        && get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.status == 'Available'
+        && get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.donorUid == incoming().donorUid
+        && incoming().quantityRequested <= get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.quantityAvailable;
+
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidDonationRequest(incoming())
+        && incoming().listingId == existing().listingId
+        && incoming().donorUid == existing().donorUid
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().quantityRequested == existing().quantityRequested
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status in ['Pending Review', 'Approved']
+        && (
+          // Action 1: Donor approves & atomically deducts parent listing stock
+          (
+            existing().donorUid == request.auth.uid
+            && existing().status == 'Pending Review'
+            && incoming().status == 'Approved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/listings/$(existing().listingId)).data.quantityAvailable
+               == get(/databases/$(database)/documents/listings/$(existing().listingId)).data.quantityAvailable - existing().quantityRequested
+          ) ||
+          // Action 2: Donor declines a pending request
+          (
+            existing().donorUid == request.auth.uid
+            && existing().status == 'Pending Review'
+            && incoming().status == 'Declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 3: Donor marks approved request as Handed Off
+          (
+            existing().donorUid == request.auth.uid
+            && existing().status == 'Approved'
+            && incoming().status == 'Handed Off'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 4: Requester cancels their own pending request
+          (
+            existing().requesterUid == request.auth.uid
+            && existing().status == 'Pending Review'
+            && incoming().status == 'Declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(requestId)
+        && existing().requesterUid == request.auth.uid
+        && existing().status == 'Pending Review';
+    }
+  }
+}

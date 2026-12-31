@@ -1,0 +1,6 @@
+{
+  "name": "MediBridge",
+  "description": "A free community medicine donation exchange for unused bulk-purchased medicines with 6+ months validity, featuring free on-device OCR packaging scan, prescription checking, FEFO priority dispensing, and rule-based anomaly flagging.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
